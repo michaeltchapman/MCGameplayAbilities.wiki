@@ -79,19 +79,19 @@ Alright, I hope you got your Visual Studio ready already, it's time for some nit
 
 ... well, not quite, anyway. We need to tell our compiler that we want to use the GameplayAbilities module first. Go into your project's Build.cs file(in my case it's GameplayAbilitiesTut.Build.cs) and change this
 
-```
+```cpp
 PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "HeadMountedDisplay" });
 ```
 to this
 
-```
+```cpp
 PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "HeadMountedDisplay", "GameplayAbilities" });
 ```
 Basically, we add "GameplayAbilities" to the list. Don't worry about getting it wrong, your compiler will immediately start nagging if it can't find the module with the name you typed in. Adding the module name into this list assures that the module will be properly linked to our project. Without it our compiler would throw out a bunch of confusing external linker errors each time we were to include a header from this module into our project's files.
 
 Now, open your project's C++ character. This will be GameplayAbilitiesTutCharacter for me. Go into the class header and declare a new pointer to a UAbilitySystemComponent right below your other component pointers. You should also give it a UPROPERTY macro. It's okay to copy and paste the UPROPERTY from your camera components, but you should probably change the category to something like "Abilities" for clarity reasons. It should look a little like this.
 
-```
+```cpp
 /** Camera boom positioning the camera behind the character */
 UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = Camera, meta = (AllowPrivateAccess = "true")) class USpringArmComponent* CameraBoom;
 
@@ -102,7 +102,7 @@ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = Camera, meta = (AllowPr
 
 What is also extremely important, so we don't get into trouble later down the line, is to make it so that our character implements the `IAbilitySystemInterface`. The guide assumes basic programming knowledge, you should know about what an interface does, so I won't get too much into detail, but it allows us to define a pseudo-parent of sorts that defines functions we have to override. This interface here gives other actors an easy way to both know we have an ability system, and a way to get it without doing something dumb and inefficient like iterating through our components for an ability system. Many features will not run properly without this interface implemented. Our code until now would run fine without it, but you will head into trouble once we're done with our initial setup and want to throw buffs and similar things on our character.
 
-```
+```cpp
 #include "AbilitySystemInterface.h" //We add this include
 UCLASS(config=Game) class AGameplayAbilitiesTutCharacter : public ACharacter, public IAbilitySystemInterface //We add this parent. {
 
@@ -111,7 +111,7 @@ UAbilitySystemComponent* GetAbilitySystemComponent() const override //We add thi
 
 Further, we go into our cpp file and go to the constructor of your character. For me that is GameplayAbilitiesTutCharacter.cpp. We need to actually create the component, and have our pointer point to it. As you will actually create an object of type UAbilitySystemComponent now, you must include "AbilitySystemComponent.h" in your cpp file. Top of the file up to constructor should look a little like this now.
 
-```
+```cpp
 // Copyright 1998-2017 Epic Games, Inc. All Rights Reserved.
 include "GameplayAbilitiesTut.h"
 include "Kismet/HeadMountedDisplayFunctionLibrary.h"
@@ -148,7 +148,7 @@ First of all, we will bind our ability system to our character's input, because 
 
 The constructor for FGameplayAbiliyInputBinds takes at least 3 parameters: The first two are strings, and represent the input names that will be used to define "Confirm" and "Cancel"-input commands. You do not necessarily need these depending on your game, but abilities can be set up to listen to these while they're active, and targeting actors (basically, actors that return an ability viable targets/locations to aim at for an ability, if an ability requests one) will use these too, so generally it can't hurt to have these even if you will never use them. The third parameter is the name of an arbitrary UEnum of all things. This is one of the witchcraft-ier aspects of the system: The ability system component will look into the enum whose name you've given and will map its ability slots to the names of the elements contained within the enum. This probably sounds way complicated from the way I'm describing this, but it's actually quite simple. This is an input enum lifted from my own project:
 
-```
+```cpp
 //Example for an enum the FGameplayAbiliyInputBinds may use to map input to ability slots.
 //It's very important that this enum is UENUM, because the code will look for UENUM by the given name and crash if the UENUM can't be found. BlueprintType is there so we can use these in blueprints, too. Just in case. Can be neat to define ability packages. UENUM(BlueprintType) enum class AbilityInput : uint8 { UseAbility1 UMETA(DisplayName = "Use Spell 1"), //This maps the first ability(input ID should be 0 in int) to the action mapping(which you define in the project settings) by the name of "UseAbility1". "Use Spell 1" is the blueprint name of the element. UseAbility2 UMETA(DisplayName = "Use Spell 2"), //Maps ability 2(input ID 1) to action mapping UseAbility2. "Use Spell 2" is mostly used for when the enum is a blueprint variable. UseAbility3 UMETA(DisplayName = "Use Spell 3"), UseAbility4 UMETA(DisplayName = "Use Spell 4"), WeaponAbility UMETA(DisplayName = "Use Weapon"), //This finally maps the fifth ability(here designated to be your weaponability, or auto-attack, or whatever) to action mapping "WeaponAbility".
 
@@ -160,7 +160,7 @@ The constructor for FGameplayAbiliyInputBinds takes at least 3 parameters: The f
 
 Basically, this means we need to define an enum, too. Let's just do it in our GameplayAbilitiesTutCharacter's header. You may copy-paste this enum here if you wish, (and this tutorial will do just that), even if 5 slots may be a little overkill for the purpose of example. Finally, our function should look something like this:
 
-```
+```cpp
 AbilitySystem->BindAbilityActivationToInputComponent(PlayerInputComponent, FGameplayAbiliyInputBinds("ConfirmInput", "CancelInput", "AbilityInput"));
 ```
 Place this code at the end of your SetupPlayerInputComponent function, and you should be gravy. You have successfully bound your ability system's ability activation to player input!
@@ -170,7 +170,7 @@ The final step of our setup is to finally give the character an ability of choic
 
 Our variable will be a TSubclassOf<UGameplayAbility>, because we get all relevant info from the class alone. In fact, GameplayAbilities can be set up to only instance per activation or not to instance at all even, so giving an instance we can freely change beforehand would be a weird idea, anyway.
 
-```
+```cpp
 UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = Abilities)
 TSubclassOf<class UGameplayAbility> Ability;
 ```
@@ -181,7 +181,7 @@ GiveAbility requests an FGameplayAbilitySpec as parameters. An FGameplayAbilityS
 
 FGameplayAbilitySpec requests a GameplayAbility object as parameter, but that's not a problem; we can just give the Ability class' default object as parameter. There is very little reason to use anything other than the default object of a GameplayAbility class as far as I've understood it from going through the source. Finally, while on the topic of BeginPlay, we should also call AbilitySystem->InitAbilityActorInfo. It tells the AbilitySystem what its Owner (the actor responsible for the AbilitySystem) and Avatar (the actor through which the AbilitySystem acts, uses Abilities from etc.) is. In our case our character is both. Our final BeginPlay should look something like this:
 
-```
+```cpp
 void AGameplayAbilitiesTutCharacter::BeginPlay()
 {
 
@@ -201,7 +201,7 @@ AbilitySystem->GiveAbility(FGameplayAbilitySpec(Ability.GetDefaultObject(), 1, 0
 
 You also need to make sure that the AbilitySystemComponent's ActorInfo struct is being updated each time the controller changes. On the surface much of the system will work without that, but in a multiplayer enviroment especially(where pawns may be spawned before the client controller possesses them) you will experience crashes and behaviour that can be difficult to debug should you not properly set the ActorInfo up. Override your character's/pawn's OnPossessed function like so:
 
-```
+```cpp
 void AGameplayAbilitiesTutCharacter::PossessedBy(AController * NewController)
 {
 
@@ -215,7 +215,7 @@ Compile, add an action input mapping in your project settings called "UseAbility
 
 Note that if it crashes and spits out an error message talking about AbilityActorInfo being invalid, try adding this code just before the HasAuthority() check and seeing if it fixes the problem:
 
-```
+```cpp
 FGameplayAbilityActorInfo* actorInfo = new FGameplayAbilityActorInfo();
 actorInfo->InitFromActor(this, this, AbilitySystem); AbilitySystem->AbilityActorInfo = TSharedPtr<FGameplayAbilityActorInfo>(actorInfo);
 ```
@@ -281,7 +281,7 @@ Creating an AbilityTask is relatively simple, but it's not immediately obvious h
 
 First, you must include the GameplayTask module in your build files. GameplayTasks are the overarching system AbilityTasks use to create asynchrous nodes in abilities, so trying to create new AbilityTasks without adding this module first will usually result in Linker errors:
 
-```
+```cpp
  PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "HeadMountedDisplay", "GameplayAbilities", "GameplayTasks"} ); 
  ```
 
@@ -291,7 +291,7 @@ Once you have created a new, empty class that inherits from AbilityTask, you sho
 
 They're all set up about the same way, just a static function taking an OwningAbility, a task name and some optional extra variables(depending on usage) as parameters, returning a task of the type you want to return, with the UFUNCTION properties further easing and streamlining it for BP use:
 
-```
+```cpp
  /* This UFUNCTION macro describes, in that order: The function can be called in BP, the category in which the function will de displayed in the BP-function- dropdown is "Ability", subcategory "Tasks", the function name in BP is displayed as "ExecuteMyTask", the pin for the parameter "OwningAbility" is hidden in BP and the parameter "OwningAbility" will default to the object the calling graph belongs to, if applicable. Finally, BlueprintInternalUseOnly = "TRUE" prevents a regular function node for this UFUNCTION to be created, which makes sense because this function needs to use an async task node instead(which has some added behaviour on being called such as actually activating the task, extra exec pins, etc). */
 
 UFUNCTION(BlueprintCallable, Category = "Ability|Tasks", meta = (DisplayName = "ExecuteMyTask", HidePin = "OwningAbility", DefaultToSelf = "OwningAbility", BlueprintInternalUseOnly = "TRUE")) static UAbilityTask_MyTask* CreateMyTask(UGameplayAbility* OwningAbility, FName TaskInstanceName, float examplevariable); 
@@ -299,7 +299,7 @@ UFUNCTION(BlueprintCallable, Category = "Ability|Tasks", meta = (DisplayName = "
 
 The cpp code is fairly straightforward, you simply create a task using the dedicated NewAbilityTask constructor function, initialize its values as you see fit and then return it. The blueprint node itself will usually do the rest of the job activating and keeping track of it, etc.:
 
-```
+```cpp
  UAbilityTask_MyTask* UAbilityTask_MyTask::CreateMyTask(UGameplayAbility * OwningAbility, FName TaskInstanceName, float examplevariable) {
 
 UAbilityTask_MyTask* MyObj = NewAbilityTask<UAbilityTask_MyTask>(OwningAbility, TaskInstanceName); //Just assume we have defined a float called OptionalValue somewhere in the class before. This is just an example. MyObj->OptionalValue = examplevariable;
@@ -311,7 +311,7 @@ Compile and, if everything has been done correctly, you should now have a new ta
 
 While the exact logic behind how and why async task nodes work remain nebulous to me, creating new exec pins is actually rather easy in practice. First you need to define a dynamic multicast delegate. Multicast delegates are basically special structs you can wire functions into to call later upon "broadcasting" the delegate. These macros require a name for the new type of delegate you want to define, and they also need a list of parameter types and their corresponding names if your delegate is supposed to take functions that take at least one parameter themselves(as the delegate will then call these functions with the parameters it is broadcasted with). This all probably sounds very strange and complicated just written out like that, but it is actually rather easy when you see the code:
 
-```
+```cpp
  //This lets you create a delegate with no parameters by the struct name of "FMyDelegate". DECLARE_DYNAMIC_MULTICAST_DELEGATE(FMyDelegate); //So if you want to have a class with a delegate variable of that type, you'd declare it as FMyDelegate DelegateVariable; //Finally, if you want to call all functions wired to DelegateVariable, you call DelegateVariable.Broadcast();
 
 /* You're not limited to just no-parameter functions either, a delegate that takes functions with a first parameter float and a second parameter int looks like this: */ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FMyTwoParamDelegate, float, FirstParamName, int32, SecondParamName); //You would then broadcast it like, for example: TwoParamDelegateVariable.Broadcast(20.f, 15); 
@@ -319,7 +319,7 @@ While the exact logic behind how and why async task nodes work remain nebulous t
 
 How does this detour help us? Simple, an async task node will look for the first UPROPERTY dynamic multicast delegate variable it finds in your AbilityTask class and use it as the delegate type for its extra outgoing exec pins from that point. Check out this code for example:
 
-```
+```cpp
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FMyTwoParamDelegate, float, FirstParamName, int32, SecondParamName);
 
 UCLASS() class WIZARDMP_API UAbilityTask_MyTask : public UAbilityTask { GENERATED_BODY()
@@ -340,7 +340,7 @@ Do note that you may only have one multicast delegate type as dedicated exec pin
 
 Broadcasting the delegate variable will now also fire off the exec pin in the BP. Usually you will have a different function within your class that you can wire up to some kind of different delegate, TimerHandle or any similar thing so you can wait for a particular thing to happen before broadcasting your main delegate. Unfortunately this example has no actual usage scenario in mind, so we will simply just broadcast the delegate right in the Activate function instead:
 
-```
+```cpp
  void UAbilityTask_MyTask::Activate() { /* This is the part where you'd set up different delegates, timers etc. to prepare the task to eventually broadcast OnCalled sometime later. We have nothing prepared in this tutorial task however, so we may as well just call OnCalled right within the Activate function instead. */ OnCalled.Broadcast(500.f, 42); } 
  ```
 
@@ -401,7 +401,7 @@ PreAttributeBaseChange is called before... well, an attribute's base value (so w
 
 PreAttributeChange is in the same boat, but here you can define clamping with temporary modifiers instead. Either way, NewValue describes the new value of a changed stat, and FGameplayAttribute Attribute describes some info about the stat we're talking about. If you want to find out if this particular Attribute change is talking about a particular Attribute MyAttribute in UMyAttributeSet, you'd do it something like this:
 
-```
+```cpp
 Attribute.GetUProperty() == FindFieldChecked<UProperty>(UMyAttributeSet::StaticClass(), GET_MEMBER_NAME_CHECKED(UMyAttributeSet, MyAttribute))
 ```
 This code takes the UPROPERTY variable of the Attribute parameter and checks if the referenced UPROPERTY is identical with the one that describes MyAttribute in UMyAttributeSet. The macro is mostly there for safety, I believe this is actually defined as a relatively simple string.
@@ -413,7 +413,7 @@ So, now that we understand what Attributes are and how they work, let's take a l
 
 This is some simple code, which just gives an AbilitySystemComponent a "Health" value:
 
-```
+```cpp
 UCLASS()
 class UMyAttributeSet : public UAttributeSet { GENERATED_BODY() public: //Hitpoints. Self-explanatory. UPROPERTY(Category = "Wizard Attributes | Health", EditAnywhere, BlueprintReadWrite) FGameplayAttributeData Health;
 
@@ -428,7 +428,7 @@ But as of right now, that health value doesn't do anything. You can tell the abi
 
 Here's some code taken from Dave Ratti's example GitHub project linked at the beginning of the article:
 
-```
+```cpp
 void UGASAttributeSet::PostGameplayEffectExecute(const struct FGameplayEffectModCallbackData &Data) { UAbilitySystemComponent* Source = Data.EffectSpec.GetContext().GetOriginalInstigatorAbilitySystemComponent();
 
 if (HealthAttribute() == Data.EvaluatedData.Attribute) { // Get the Target actor AActor* DamagedActor = nullptr; AController* DamagedController = nullptr; if (Data.Target.AbilityActorInfo.IsValid() && Data.Target.AbilityActorInfo->AvatarActor.IsValid()) { DamagedActor = Data.Target.AbilityActorInfo->AvatarActor.Get(); DamagedController = Data.Target.AbilityActorInfo->PlayerController.Get(); }
@@ -442,7 +442,7 @@ GASChar->Die(DamagedController, DamagedActor, Data.EffectSpec, Params.RawMagnitu
 
 You can see how things start getting a little more complex, but really, it's nothing you can't handle! HealthAttribute() is defined using that same macro we used earlier:
 
-```
+```cpp
 FGameplayAttribute UGASAttributeSet::HealthAttribute() { static UProperty* Property = FindFieldChecked<UProperty>(UGASAttributeSet::StaticClass(), GET_MEMBER_NAME_CHECKED(UGASAttributeSet, Health)); return FGameplayAttribute(Property); }
 ```
 
@@ -455,13 +455,13 @@ Name	BaseValue	MinValue	MaxValue	DerivedAttributeInfo	bCanStack
 [YourAttrClass].[YourAttrProperty]	x	y	z	 ???	T/F
 MyAttributeSet.Movespeed	300	0	1000		FALSE
 Next, add a property in your character to hold a pointer to this table. Make sure to assign your table to this pointer, whether through blueprints or C++. 
-```
+```cpp
 UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = Abilities) UDataTable * AttrDataTable; 
 ```
 
 Somewhere after you create your AbilitySystemComponent, like at the end of BeginPlay(), you can read in the table. It's a simple one-liner:
 
-```
+```cpp
  if (AbilitySystem && AttrDataTable) { const UAttributeSet * Attrs = AbilitySystem->InitStats(UMyAttributeSet::StaticClass(), AttrDataTable); } 
  ```
 
@@ -472,7 +472,7 @@ In the case of a multiplayer game, attributes must usually still be replicated. 
 
 However, the system requires some extra replication parameters that the normal DOREPLIFETIME macro does not set properly. As such, we need to use a macro which has more parameters, and set these accordingly. It's thankfully quite simple, as all attributes will use the same settings.
 
-```
+```cpp
 
 void UWizardAttributeSet::GetLifetimeReplicatedProps(TArray< FLifetimeProperty > & OutLifetimeProps) const
 { Super::GetLifetimeReplicatedProps(OutLifetimeProps);
@@ -483,7 +483,7 @@ void UWizardAttributeSet::GetLifetimeReplicatedProps(TArray< FLifetimeProperty >
 
 However, attributes need some extra legwork so that values and structs depending on this attribute in question get changed according to a value a client receives from the server. We need to replace the "Replicated"-tag in your UPROPERTY with a "ReplicatedUsing=OnRep_MyFunction" tag, with OnRep_MyFunction being the function you wish to call to update your current attribute. Functionally this means each attribute needs its own OnRep function, like so:
 
-```
+```cpp
 UPROPERTY(Category = "Attribute", EditAnywhere, ReplicatedUsing = OnRep_MyAttribute, BlueprintReadWrite)
 float MyAttribute; UFUNCTION() void OnRep_MyAttribute() { GAMEPLAYATTRIBUTE_REPNOTIFY(UMyAttributeSet, MyAttribute); }
 ```
@@ -506,7 +506,7 @@ For starters, assume that we have an arbitrary attribute system possessing the f
 
 I will assume that you will have experimented with the system and the examples in the previous section already and can just add these to your other attributes if you do not already possess similar ones. Just in case, the code of an attribute system with just these values could look a little like this:
 
-```
+```cpp
 UCLASS()
 class UMyAttributeSet : public UAttributeSet { GENERATED_BODY()
 
@@ -527,7 +527,7 @@ Because a GameplayEffectExecutionCalculation takes attributes as pseudo-paramete
 
 Anyhow, you should add BaseAttackPower as an attribute.
 
-```
+```cpp
 UCLASS()
 class UMyAttributeSet : public UAttributeSet { GENERATED_BODY()
 
@@ -546,7 +546,7 @@ Alright, so we got all our important attributes set up, it's time to create a ne
 
 Once it has finished compiling, you want to change `GENERATED_BODY()` at the top of your class declaration in your header to `GENERATED_UCLASS_BODY()`. This way, Unreal's preprocessor-generation-thingie will define us a constructor DamageExec(const FObjectInitializer& ObjectInitializer). We want to implement it in our cpp file like so.
 
-```
+```cpp
 UDamageExecution::UDamageExecution(const FObjectInitializer& ObjectInitializer)
 : Super(ObjectInitializer) {
 
@@ -557,7 +557,7 @@ We will actually need to do a few things in our constructor, namely giving the E
 
 For the sake of simplicity (as we will need the definitions and UPROPERTYs of our attributes in different functions), we will put these in a struct.
 
-```
+```cpp
 struct AttStruct
 { DECLARE_ATTRIBUTE_CAPTUREDEF(Health); //The DECLARE_ATTRIBUTE_CAPTUREDEF macro actually only declares two variables. The variable names are dependent on the input, however. Here they will be HealthProperty(which is a UPROPERTY pointer)
 
@@ -577,7 +577,7 @@ DEFINE_ATTRIBUTE_CAPTUREDEF(UMyAttributeSet, BaseAttackPower, Source, true);
 
 Now we have a struct that contains the CaptureDefinitions we need, so in the constructor we can simply write:
 
-```
+```cpp
 UDamageExec::UDamageExec(const FObjectInitializer& ObjectInitializer)
 : Super(ObjectInitializer) {
 
@@ -599,7 +599,7 @@ Well, but that wouldn't really do anything right now. We have set up capture def
 
 I will just copy-paste an excerpt from Dave's damage calculation from the example project mentioned in this wiki's introduction, and will add comments and changes where appropriate for our level of wisdom and our current setup of attributes.
 
-```
+```cpp
 void UDamageExec::Execute_Implementation(const FGameplayEffectCustomExecutionParameters& ExecutionParams, OUT FGameplayEffectCustomExecutionOutput& OutExecutionOutput) const
 { AttStruct Attributes; //Creating the attribute struct, we will need its values later when we want to get the attribute values.
 
@@ -697,7 +697,7 @@ In StartTargeting, you have the Ability Instance, so sometimes you'll pull in so
 
 ConfirmTargetingAndContinue is where things get weird, but if we distill it down to its most simple, what we want to do is fire the TargetDataReadyDelegate with a payload containing our target data. So if we wanted to send down two transforms containing a source location and a destination, it's going to look something like this:
 
-```
+```cpp
  FGameplayAbilityTargetData_LocationInfo *ReturnData = new FGameplayAbilityTargetData_LocationInfo(); ReturnData->SourceLocation.LocationType = EGameplayAbilityTargetingLocationType::LiteralTransform; ReturnData->SourceLocation.LiteralTransform = FTransform(SourceLocation); ReturnData->TargetLocation.LocationType = EGameplayAbilityTargetingLocationType::LiteralTransform; ReturnData->TargetLocation.LiteralTransform = FTransform((TargetLocation - SourceLocation).ToOrientationQuat(), TargetLocation); FGameplayAbilityTargetDataHandle Handle(ReturnData); TargetDataReadyDelegate.Broadcast(Handle); 
  ```
 
@@ -705,7 +705,7 @@ The key struct is FGameplayAbilityTargetData, which FGameplayAbilityTargetData_L
 
 OK, so you still want to send some more info client->server and you understand the risks. In this example we're going to send a source and destination location, plus a float and an int. In the actual project, this is used to let the player click and drag to draw a line (source and destination) that becomes a wall, with the time the button is held (float) increasing the strength of the wall. First thing to do is to create a struct that inherits from FGameplayAbilityTargetData:
 
-```
+```cpp
  USTRUCT(BlueprintType) struct FGameplayAbilityCastingTargetingLocationInfo: public FGameplayAbilityTargetData { GENERATED_USTRUCT_BODY()
 
 /** Amount of time the ability has been charged */ UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = Targeting) float ChargeTime;
@@ -743,7 +743,7 @@ template<> struct TStructOpsTypeTraits<FGameplayAbilityCastingTargetingLocationI
 
 In our .cpp we need to add an implementation for NetSerialize to include our new data (a float and an int):
 
-```
+```cpp
  bool FGameplayAbilityCastingTargetingLocationInfo::NetSerialize(FArchive& Ar, class UPackageMap* Map, bool& bOutSuccess) { SourceLocation.NetSerialize(Ar, Map, bOutSuccess); TargetLocation.NetSerialize(Ar, Map, bOutSuccess);
 
 Ar << ChargeTime; Ar << UniqueID;
@@ -753,7 +753,7 @@ bOutSuccess = true; return true; }
 
 Now we update our targeting confirmation to include new data:
 
-```
+```cpp
  FGameplayAbilityCastingTargetingLocationInfo *ReturnData = new FGameplayAbilityCastingTargetingLocationInfo(); ReturnData->ChargeTime = CastingCharacter->GetChargeTime(); // Get the wall strength ReturnData->UniqueID = OwningAbility->GetUniqueID(); // Ignore this FVector SourceLocation = CastingCharacter->GetCastingSourceLocation(); // Get where the character is aiming from FVector TargetLocation = CastingCharacter->GetCastingTargetLocation(); // Get where the character is aiming to ClampLocations(SourceLocation, TargetLocation); // Limit the maximum wall length
 
 // Set Location Data ReturnData->SourceLocation.LocationType = EGameplayAbilityTargetingLocationType::LiteralTransform; ReturnData->SourceLocation.LiteralTransform = FTransform(SourceLocation); ReturnData->TargetLocation.LocationType = EGameplayAbilityTargetingLocationType::LiteralTransform; ReturnData->TargetLocation.LiteralTransform = FTransform((TargetLocation - SourceLocation).ToOrientationQuat(), TargetLocation);
