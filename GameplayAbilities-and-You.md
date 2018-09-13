@@ -810,10 +810,14 @@ OK, so you still want to send some more info client->server and you understand t
  {
      GENERATED_USTRUCT_BODY()
 
-    /** Amount of time the ability has been charged */ UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = Targeting) float ChargeTime;
-    /** The ID of the Ability that is performing targeting */ UPROPERTY() uint32 UniqueID;
-    /** Generic location data for source */ UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = Targeting) FGameplayAbilityTargetingLocationInfo SourceLocation;
-    /** Generic location data for target */ UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = Targeting) FGameplayAbilityTargetingLocationInfo TargetLocation;
+    /** Amount of time the ability has been charged */
+    UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = Targeting) float ChargeTime;
+    /** The ID of the Ability that is performing targeting */
+    UPROPERTY() uint32 UniqueID;
+    /** Generic location data for source */
+    UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = Targeting) FGameplayAbilityTargetingLocationInfo SourceLocation;
+    /** Generic location data for target */
+    UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = Targeting) FGameplayAbilityTargetingLocationInfo TargetLocation;
     virtual bool HasOrigin() const override { return true; }
     virtual FTransform GetOrigin() const override { return SourceLocation.GetTargetingTransform(); }
     virtual bool HasEndPoint() const override { return true; }
