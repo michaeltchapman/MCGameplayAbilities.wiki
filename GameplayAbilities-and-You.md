@@ -215,14 +215,12 @@ FGameplayAbilitySpec requests a GameplayAbility object as parameter, but that's 
 ```cpp
 void AGameplayAbilitiesTutCharacter::BeginPlay()
 {
-
   Super::BeginPlay();
   if(AbilitySystem)
   {
      if (HasAuthority() && Ability)
      {
-AbilitySystem->GiveAbility(FGameplayAbilitySpec(Ability.GetDefaultObject(), 1, 0));
-
+        AbilitySystem->GiveAbility(FGameplayAbilitySpec(Ability.GetDefaultObject(), 1, 0));
      }
      AbilitySystem->InitAbilityActorInfo(this, this);
   }
@@ -235,7 +233,6 @@ You also need to make sure that the AbilitySystemComponent's ActorInfo struct is
 ```cpp
 void AGameplayAbilitiesTutCharacter::PossessedBy(AController * NewController)
 {
-
    Super::PossessedBy(NewController);
    AbilitySystem->RefreshAbilityActorInfo();
 }
@@ -247,8 +244,8 @@ Compile, add an action input mapping in your project settings called "UseAbility
 Note that if it crashes and spits out an error message talking about AbilityActorInfo being invalid, try adding this code just before the HasAuthority() check and seeing if it fixes the problem:
 
 ```cpp
-FGameplayAbilityActorInfo* actorInfo = new FGameplayAbilityActorInfo();
-actorInfo->InitFromActor(this, this, AbilitySystem); AbilitySystem->AbilityActorInfo = TSharedPtr<FGameplayAbilityActorInfo>(actorInfo);
+FGameplayAbilityActorInfo* ActorInfo = new FGameplayAbilityActorInfo();
+ActorInfo->InitFromActor(this, this, AbilitySystem); AbilitySystem->AbilityActorInfo = TSharedPtr<FGameplayAbilityActorInfo>(actorInfo);
 ```
 
 That was the worst and dryest part, so you are allowed to be proud of yourself! We can finally move on to the actually exciting part of using the system.
@@ -276,8 +273,8 @@ As such, GameplayAbilities are extremely useful, and you'd do good to learn how 
 GameplayAbilities possess the following notable Class Default variables:
 
 * Ability Tags: Gameplay Tags the ability uses as flags, so to speak. Gameplay Tags are pretty much a global list of names and terms that can be used by assets as generic names and labels. In the context of GameplayAbilities these can be useful by having a GameplayAbility use an Ability Task to listen for the activation of a different ability with specified tag as ability tag.
-
-Alternatively, an ability may cancel other currently active abilities that are described to have ability tag X, or it may be blocked from activating while ability with ability tag X is active. These are easy ways to set up global behaviour and interaction between different abilities. Perhaps only one transformation can be active at a time? Perhaps activating fire magic while water magic is active cancels one or both? It's up to you and what type of game you want to make. There are no strict rules.
+    
+    Alternatively, an ability may cancel other currently active abilities that are described to have ability tag X, or it may be blocked from activating while ability with ability tag X is active. These are easy ways to set up global behaviour and interaction between different abilities. Perhaps only one transformation can be active at a time? Perhaps activating fire magic while water magic is active cancels one or both? It's up to you and what type of game you want to make. There are no strict rules.
 
 * Cancel Ability with Tags: Abilities with these tags will be cancelled upon activation of this ability.
 * Block Ability with Tags: Abilities with these tags will be blocked while this ability here is active.
@@ -460,15 +457,58 @@ But as of right now, that health value doesn't do anything. You can tell the abi
 Here's some code taken from Dave Ratti's example GitHub project linked at the beginning of the article:
 
 ```cpp
-void UGASAttributeSet::PostGameplayEffectExecute(const struct FGameplayEffectModCallbackData &Data) { UAbilitySystemComponent* Source = Data.EffectSpec.GetContext().GetOriginalInstigatorAbilitySystemComponent();
+void UGASAttributeSet::PostGameplayEffectExecute(const struct FGameplayEffectModCallbackData &Data)
+{
+    UAbilitySystemComponent* Source = Data.EffectSpec.GetContext().GetOriginalInstigatorAbilitySystemComponent();
 
-if (HealthAttribute() == Data.EvaluatedData.Attribute) { // Get the Target actor AActor* DamagedActor = nullptr; AController* DamagedController = nullptr; if (Data.Target.AbilityActorInfo.IsValid() && Data.Target.AbilityActorInfo->AvatarActor.IsValid()) { DamagedActor = Data.Target.AbilityActorInfo->AvatarActor.Get(); DamagedController = Data.Target.AbilityActorInfo->PlayerController.Get(); }
+    if (HealthAttribute() == Data.EvaluatedData.Attribute)
+    {
+        // Get the Target actor
+        AActor* DamagedActor = nullptr;
+        AController* DamagedController = nullptr;
+        if (Data.Target.AbilityActorInfo.IsValid() && Data.Target.AbilityActorInfo->AvatarActor.IsValid())
+        {
+            DamagedActor = Data.Target.AbilityActorInfo->AvatarActor.Get();
+            DamagedController = Data.Target.AbilityActorInfo->PlayerController.Get();
+        }
+    
+        // Get the Source actor
+        AActor* AttackingActor = nullptr;
+        AController* AttackingController = nullptr;
+        AController* AttackingPlayerController = nullptr;
+        if (Source && Source->AbilityActorInfo.IsValid() && Source->AbilityActorInfo->AvatarActor.IsValid())
+        {
+            AttackingActor = Source->AbilityActorInfo->AvatarActor.Get();
+            AttackingController = Source->AbilityActorInfo->PlayerController.Get();
+            AttackingPlayerController = Source->AbilityActorInfo->PlayerController.Get();
+            if (AttackingController == nullptr && AttackingActor != nullptr)
+            {
+                if (APawn* Pawn = Cast<APawn>(AttackingActor))
+                {
+                    AttackingController = Pawn->GetController();
+                }
+            }
+        }
 
-// Get the Source actor AActor* AttackingActor = nullptr; AController* AttackingController = nullptr; AController* AttackingPlayerController = nullptr; if (Source && Source->AbilityActorInfo.IsValid() && Source->AbilityActorInfo->AvatarActor.IsValid()) { AttackingActor = Source->AbilityActorInfo->AvatarActor.Get(); AttackingController = Source->AbilityActorInfo->PlayerController.Get(); AttackingPlayerController = Source->AbilityActorInfo->PlayerController.Get(); if (AttackingController == nullptr && AttackingActor != nullptr) { if (APawn* Pawn = Cast<APawn>(AttackingActor)) { AttackingController = Pawn->GetController(); } } }
+        // Clamp health
+        Health = FMath::Clamp(Health, 0.0f, MaxHealth);
+        if (Health <= 0)
+        {
+            // Handle death with GASCharacter. Note this is just one example of how this could be done.
+            if (AGASCharacter* GASChar = Cast<AGASCharacter>(DamagedActor))
+            {
+                // Construct a gameplay cue event for this death
+                FGameplayCueParameters Params(Data.EffectSpec.GetContext());
+                Params.RawMagnitude = Data.EvaluatedData.Magnitude;
+                Params.NormalizedMagnitude = FMath::Abs(Data.EvaluatedData.Magnitude / MaxHealth);
+                Params.AggregatedSourceTags = *Data.EffectSpec.CapturedSourceTags.GetAggregatedTags();
+                Params.AggregatedTargetTags = *Data.EffectSpec.CapturedTargetTags.GetAggregatedTags();
 
-// Clamp health Health = FMath::Clamp(Health, 0.0f, MaxHealth); if (Health <= 0) { // Handle death with GASCharacter. Note this is just one example of how this could be done. if (AGASCharacter* GASChar = Cast<AGASCharacter>(DamagedActor)) { // Construct a gameplay cue event for this death FGameplayCueParameters Params(Data.EffectSpec.GetContext()); Params.RawMagnitude = Data.EvaluatedData.Magnitude;; Params.NormalizedMagnitude = FMath::Abs(Data.EvaluatedData.Magnitude / MaxHealth); Params.AggregatedSourceTags = *Data.EffectSpec.CapturedSourceTags.GetAggregatedTags(); Params.AggregatedTargetTags = *Data.EffectSpec.CapturedTargetTags.GetAggregatedTags();
-
-GASChar->Die(DamagedController, DamagedActor, Data.EffectSpec, Params.RawMagnitude, Params.Normal); } } } }
+                GASChar->Die(DamagedController, DamagedActor, Data.EffectSpec, Params.RawMagnitude, Params.Normal);
+            }
+        }
+    }
+}
 ```
 
 You can see how things start getting a little more complex, but really, it's nothing you can't handle! HealthAttribute() is defined using that same macro we used earlier:
@@ -482,9 +522,11 @@ Obviously, this would need to be changed to fit whatever game you're making, but
 ### Data-driven Initialization of Attributes <a name="dataattributes"></a>
 One way to initialize your attributes is to use a data table. You can create a .csv file in the following format and when importing, select "Attribute Meta Data" as the row type. The name column is a little tricky here: you have to use your class name without the 'U' in front, so MyAttributeSet instead of UMyAttributeSet.
 
-Name	BaseValue	MinValue	MaxValue	DerivedAttributeInfo	bCanStack
-[YourAttrClass].[YourAttrProperty]	x	y	z	 ???	T/F
-MyAttributeSet.Movespeed	300	0	1000		FALSE
+```
+Name	                            BaseValue	MinValue	MaxValue	DerivedAttributeInfo	bCanStack
+[YourAttrClass].[YourAttrProperty]	x	        y	        z	        ???	                    T/F
+MyAttributeSet.Movespeed	        300	        0	        1000		                        FALSE
+```
 Next, add a property in your character to hold a pointer to this table. Make sure to assign your table to this pointer, whether through blueprints or C++. 
 ```cpp
 UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = Abilities) UDataTable * AttrDataTable; 
@@ -543,11 +585,14 @@ class UMyAttributeSet : public UAttributeSet { GENERATED_BODY()
 
 public:
 
-//Hitpoints. Self-explanatory. UPROPERTY(Category = "Wizard Attributes | Health", EditAnywhere, BlueprintReadWrite) FGameplayAttributeData Health;
+//Hitpoints. Self-explanatory.
+UPROPERTY(Category = "Wizard Attributes | Health", EditAnywhere, BlueprintReadWrite) FGameplayAttributeData Health;
 
-//Outgoing damage-multiplier. UPROPERTY(Category = "Wizard Attributes | Health", EditAnywhere, BlueprintReadWrite, meta = (HideFromModifiers)) FGameplayAttributeData AttackMultiplier;
+//Outgoing damage-multiplier.
+UPROPERTY(Category = "Wizard Attributes | Health", EditAnywhere, BlueprintReadWrite, meta = (HideFromModifiers)) FGameplayAttributeData AttackMultiplier;
 
-//Incoming damage-multiplier. UPROPERTY(Category = "Wizard Attributes | Health", EditAnywhere, BlueprintReadWrite) FGameplayAttributeData DefenseMultiplier;
+//Incoming damage-multiplier.
+UPROPERTY(Category = "Wizard Attributes | Health", EditAnywhere, BlueprintReadWrite) FGameplayAttributeData DefenseMultiplier;
 
 }
 ```
@@ -564,13 +609,17 @@ class UMyAttributeSet : public UAttributeSet { GENERATED_BODY()
 
 public:
 
-//Hitpoints. Self-explanatory. UPROPERTY(Category = "Wizard Attributes | Health", EditAnywhere, BlueprintReadWrite) FGameplayAttributeData Health;
+//Hitpoints. Self-explanatory.
+UPROPERTY(Category = "Wizard Attributes | Health", EditAnywhere, BlueprintReadWrite) FGameplayAttributeData Health;
 
-//Outgoing damage-multiplier. UPROPERTY(Category = "Wizard Attributes | Health", EditAnywhere, BlueprintReadWrite, meta = (HideFromModifiers)) FGameplayAttributeData AttackMultiplier;
+//Outgoing damage-multiplier.
+UPROPERTY(Category = "Wizard Attributes | Health", EditAnywhere, BlueprintReadWrite, meta = (HideFromModifiers)) FGameplayAttributeData AttackMultiplier;
 
-//Incoming damage-multiplier. UPROPERTY(Category = "Wizard Attributes | Health", EditAnywhere, BlueprintReadWrite) FGameplayAttributeData DefenseMultiplier;
+//Incoming damage-multiplier.
+UPROPERTY(Category = "Wizard Attributes | Health", EditAnywhere, BlueprintReadWrite) FGameplayAttributeData DefenseMultiplier;
 
-//Base damage of an outgoing attack. UPROPERTY(Category = "Wizard Attributes | Health", EditAnywhere, BlueprintReadWrite) FGameplayAttributeData BaseAttackPower; }
+//Base damage of an outgoing attack.
+UPROPERTY(Category = "Wizard Attributes | Health", EditAnywhere, BlueprintReadWrite) FGameplayAttributeData BaseAttackPower; }
 ```
 
 Alright, so we got all our important attributes set up, it's time to create a new GameplayEffectExecutionCalculation. Go to your C++ folder in your content explorer, click New C++ class, select GameplayEffectExecutionCalculation as your parent, and select a name for your new class that doesn't take half a decade to pronounce or type. I am calling mine DamageExec. You may do too, if you like.
@@ -590,19 +639,29 @@ For the sake of simplicity (as we will need the definitions and UPROPERTYs of ou
 
 ```cpp
 struct AttStruct
-{ DECLARE_ATTRIBUTE_CAPTUREDEF(Health); //The DECLARE_ATTRIBUTE_CAPTUREDEF macro actually only declares two variables. The variable names are dependent on the input, however. Here they will be HealthProperty(which is a UPROPERTY pointer)
+{ 
+    //The DECLARE_ATTRIBUTE_CAPTUREDEF macro actually only declares two variables. The variable names are dependent on the input, however.
+    // Here they will be HealthProperty(which is a UPROPERTY pointer and HealthDef(which is a FGameplayEffectAttributeCaptureDefinition).
+    DECLARE_ATTRIBUTE_CAPTUREDEF(Health);
+    DECLARE_ATTRIBUTE_CAPTUREDEF(AttackMultiplier); //Here AttackMultiplierProperty and AttackMultiplierDef. I hope you get the drill.
+    DECLARE_ATTRIBUTE_CAPTUREDEF(DefenseMultiplier);
+    DECLARE_ATTRIBUTE_CAPTUREDEF(BaseAttackPower);
 
-                                                                        //and HealthDef(which is a FGameplayEffectAttributeCaptureDefinition).
-DECLARE_ATTRIBUTE_CAPTUREDEF(AttackMultiplier); //Here AttackMultiplierProperty and AttackMultiplierDef. I hope you get the drill. DECLARE_ATTRIBUTE_CAPTUREDEF(DefenseMultiplier); DECLARE_ATTRIBUTE_CAPTUREDEF(BaseAttackPower);
+    AttStruct()
+    {
+        // We define the values of the variables we declared now. In this example, HealthProperty will point to the Health attribute in the UMyAttributeSet on the receiving target of this execution. The last parameter is a bool, and determines if we snapshot the attribute's value at the time of definition.
+        DEFINE_ATTRIBUTE_CAPTUREDEF(UMyAttributeSet, Health, Target, false);
 
-AttStruct() { // We define the values of the variables we declared now. In this example, HealthProperty will point to the Health attribute in the UMyAttributeSet on the receiving target of this execution. The last parameter is a bool, and determines if we snapshot the attribute's value at the time of definition. DEFINE_ATTRIBUTE_CAPTUREDEF(UMyAttributeSet, Health, Target, false);
+        //This here is a different example: We still take the attribute from UMyAttributeSet, but this time it is BaseAttackPower, and we look at the effect's source for it. We also want to snapshot is because the effect's strength should be determined during its initial creation. A projectile wouldn't change
 
-//This here is a different example: We still take the attribute from UMyAttributeSet, but this time it is BaseAttackPower, and we look at the effect's source for it. We also want to snapshot is because the effect's strength should be determined during its initial creation. A projectile wouldn't change
-
-               //damage values depending on the source's stat changes halfway through flight, after all.
-DEFINE_ATTRIBUTE_CAPTUREDEF(UMyAttributeSet, BaseAttackPower, Source, true);
-
-//The same rules apply for the multiplier attributes too. DEFINE_ATTRIBUTE_CAPTUREDEF(UMyAttributeSet, AttackMultiplier, Source, true); DEFINE_ATTRIBUTE_CAPTUREDEF(UMyAttributeSet, DefenseMultiplier, Target, false); } };
+        //damage values depending on the source's stat changes halfway through flight, after all.
+        DEFINE_ATTRIBUTE_CAPTUREDEF(UMyAttributeSet, BaseAttackPower, Source, true);
+    
+        //The same rules apply for the multiplier attributes too.
+        DEFINE_ATTRIBUTE_CAPTUREDEF(UMyAttributeSet, AttackMultiplier, Source, true);
+        DEFINE_ATTRIBUTE_CAPTUREDEF(UMyAttributeSet, DefenseMultiplier, Target, false);
+    }
+};
 
 ```
 
@@ -632,32 +691,42 @@ I will just copy-paste an excerpt from Dave's damage calculation from the exampl
 
 ```cpp
 void UDamageExec::Execute_Implementation(const FGameplayEffectCustomExecutionParameters& ExecutionParams, OUT FGameplayEffectCustomExecutionOutput& OutExecutionOutput) const
-{ AttStruct Attributes; //Creating the attribute struct, we will need its values later when we want to get the attribute values.
+{
+    AttStruct Attributes; //Creating the attribute struct, we will need its values later when we want to get the attribute values.
 
-UAbilitySystemComponent* TargetAbilitySystemComponent = ExecutionParams.GetTargetAbilitySystemComponent(); //We put AbilitySystemComponents into little helper variables. Not necessary, but it helps keeping us from typing so much. UAbilitySystemComponent* SourceAbilitySystemComponent = ExecutionParams.GetSourceAbilitySystemComponent();
+    UAbilitySystemComponent* TargetAbilitySystemComponent = ExecutionParams.GetTargetAbilitySystemComponent(); //We put AbilitySystemComponents into little helper variables. Not necessary, but it helps keeping us from typing so much. UAbilitySystemComponent* SourceAbilitySystemComponent = ExecutionParams.GetSourceAbilitySystemComponent();
 
-AActor* SourceActor = SourceAbilitySystemComponent ? SourceAbilitySystemComponent->AvatarActor : nullptr; //If our AbilitySystemComponents are valid, we get each their owning actors and put them in variables. This is mostly to prevent crashing by trying to get the AvatarActor variable from AActor* TargetActor = TargetAbilitySystemComponent ? TargetAbilitySystemComponent->AvatarActor : nullptr; //a null pointer.
+    AActor* SourceActor = SourceAbilitySystemComponent ? SourceAbilitySystemComponent->AvatarActor : nullptr; //If our AbilitySystemComponents are valid, we get each their owning actors and put them in variables. This is mostly to prevent crashing by trying to get the AvatarActor variable from AActor* TargetActor = TargetAbilitySystemComponent ? TargetAbilitySystemComponent->AvatarActor : nullptr; //a null pointer.
 
-const FGameplayEffectSpec& Spec = ExecutionParams.GetOwningSpec();
+    const FGameplayEffectSpec& Spec = ExecutionParams.GetOwningSpec();
 
-const FGameplayTagContainer* SourceTags = Spec.CapturedSourceTags.GetAggregatedTags(); const FGameplayTagContainer* TargetTags = Spec.CapturedTargetTags.GetAggregatedTags(); //Some more helper variables: Spec is the spec this execution originated from, and the Source/TargetTags are pointers to the tags granted to source/target actor, respectively.
+    const FGameplayTagContainer* SourceTags = Spec.CapturedSourceTags.GetAggregatedTags(); const FGameplayTagContainer* TargetTags = Spec.CapturedTargetTags.GetAggregatedTags(); //Some more helper variables: Spec is the spec this execution originated from, and the Source/TargetTags are pointers to the tags granted to source/target actor, respectively.
 
-FAggregatorEvaluateParameters EvaluationParameters; //We use these tags to set up an FAggregatorEvaluateParameters struct, which we will need to get the values of our captured attributes later in this function. EvaluationParameters.SourceTags = SourceTags; EvaluationParameters.TargetTags = TargetTags;
+    FAggregatorEvaluateParameters EvaluationParameters; //We use these tags to set up an FAggregatorEvaluateParameters struct, which we will need to get the values of our captured attributes later in this function. EvaluationParameters.SourceTags = SourceTags; EvaluationParameters.TargetTags = TargetTags;
+
+    float Health = 0.f; 
+
+    //Alright, this is where we get the attribute's captured value into our function. Damage().HealthDef is the definition of the attribute we want to get, we defined EvaluationParameters just above us, and Health is the variable where we will put the captured value into(the Health variable we just declared)
+    ExecutionParams.AttemptCalculateCapturedAttributeMagnitude(Attributes.HealthDef, EvaluationParameters, Health);
+
+    float BaseAttackPower = 0.f; ExecutionParams.AttemptCalculateCapturedAttributeMagnitude(Attribute.BaseAttackPowerDef, EvaluationParameters, BaseAttackPower); // We do this for all other attributes, as well.
+
+    float AttackMultiplier = 0.f; ExecutionParams.AttemptCalculateCapturedAttributeMagnitude(Attribute.AttackMultiplierDef, EvaluationParameters, AttackMultiplier);
+
+    float DefensePower = 0.f; ExecutionParams.AttemptCalculateCapturedAttributeMagnitude(Attribute.DefenseMultiplierPowerDef, EvaluationParameters, DefenseMultiplier);
 
 
-float Health = 0.f; //Alright, this is where we get the attribute's captured value into our function. Damage().HealthDef is the definition of the attribute we want to get, we defined EvaluationParameters just above us, and Health is the variable where we will put the captured value into(the Health variable we just declared) ExecutionParams.AttemptCalculateCapturedAttributeMagnitude(Attributes.HealthDef, EvaluationParameters, Health);
+    //Finally, we go through our simple example damage calculation. BaseAttackPower and AttackMultiplier come from soruce, DefensePower comes from target.
+    float DamageDone = BaseAttackPower * AttackMultiplier * DefensePower;
+    //An optional step is to clamp to not take health lower than 0. This can be ignored, or implemented in the attribute sets' PostGameplayEffectExecution function. Your call, really.
+    DamageDone = FMath::Min<float>( Damage, Health );
 
-float BaseAttackPower = 0.f; ExecutionParams.AttemptCalculateCapturedAttributeMagnitude(Attribute.BaseAttackPowerDef, EvaluationParameters, BaseAttackPower); // We do this for all other attributes, as well.
-
-float AttackMultiplier = 0.f; ExecutionParams.AttemptCalculateCapturedAttributeMagnitude(Attribute.AttackMultiplierDef, EvaluationParameters, AttackMultiplier);
-
-float DefensePower = 0.f; ExecutionParams.AttemptCalculateCapturedAttributeMagnitude(Attribute.DefenseMultiplierPowerDef, EvaluationParameters, DefenseMultiplier);
-
-
-//Finally, we go through our simple example damage calculation. BaseAttackPower and AttackMultiplier come from soruce, DefensePower comes from target. float DamageDone = BaseAttackPower * AttackMultiplier * DefensePower; //An optional step is to clamp to not take health lower than 0. This can be ignored, or implemented in the attribute sets' PostGameplayEffectExecution function. Your call, really. DamageDone = FMath::Min<float>( Damage, Health );
-
-//Finally, we check if we even did any damage in this whole ordeal. If yes, then we will add an outgoing execution modifer to the Health attribute we got from our target, which is a modifier that can still be thrown out by the attribute system if it wishes to throw out the GameplayEffectExecutionCalculation. if (DamageDone > 0.f) { OutExecutionOutput.AddOutputModifier(FGameplayModifierEvaluatedData(Damage().HealthProperty, EGameplayModOp::Additive, -DamageDone)); }
-
+    //Finally, we check if we even did any damage in this whole ordeal. If yes, then we will add an outgoing execution modifer to the Health attribute we got from our target, which is a modifier that can still be thrown out by the attribute system if it wishes to throw out the GameplayEffectExecutionCalculation.
+    if (DamageDone > 0.f)
+    {
+        OutExecutionOutput.AddOutputModifier(FGameplayModifierEvaluatedData(Damage().HealthProperty, EGameplayModOp::Additive, -DamageDone));
+    }
+}
 //Congratulations, your damage calculation is complete!
 ```
 
@@ -737,39 +806,24 @@ The key struct is FGameplayAbilityTargetData, which FGameplayAbilityTargetData_L
 OK, so you still want to send some more info client->server and you understand the risks. In this example we're going to send a source and destination location, plus a float and an int. In the actual project, this is used to let the player click and drag to draw a line (source and destination) that becomes a wall, with the time the button is held (float) increasing the strength of the wall. First thing to do is to create a struct that inherits from FGameplayAbilityTargetData:
 
 ```cpp
- USTRUCT(BlueprintType) struct FGameplayAbilityCastingTargetingLocationInfo: public FGameplayAbilityTargetData { GENERATED_USTRUCT_BODY()
+ USTRUCT(BlueprintType) struct FGameplayAbilityCastingTargetingLocationInfo: public FGameplayAbilityTargetData
+ {
+     GENERATED_USTRUCT_BODY()
 
-/** Amount of time the ability has been charged */ UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = Targeting) float ChargeTime;
-
-/** The ID of the Ability that is performing targeting */ UPROPERTY() uint32 UniqueID;
-
-/** Generic location data for source */ UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = Targeting) FGameplayAbilityTargetingLocationInfo SourceLocation;
-
-/** Generic location data for target */ UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = Targeting) FGameplayAbilityTargetingLocationInfo TargetLocation;
-
-// -------------------------------------
-
-virtual bool HasOrigin() const override { return true; }
-
-virtual FTransform GetOrigin() const override { return SourceLocation.GetTargetingTransform(); }
-
-// -------------------------------------
-
-virtual bool HasEndPoint() const override { return true; }
-
-virtual FVector GetEndPoint() const override { return TargetLocation.GetTargetingTransform().GetLocation(); }
-
-virtual FTransform GetEndPointTransform() const override { return TargetLocation.GetTargetingTransform(); }
-
-// -------------------------------------
-
-virtual UScriptStruct* GetScriptStruct() const override { return FGameplayAbilityCastingTargetingLocationInfo::StaticStruct(); }
-
-virtual FString ToString() const override { return TEXT("FGameplayAbilityCastingTargetingLocationInfo"); }
-
-bool NetSerialize(FArchive& Ar, class UPackageMap* Map, bool& bOutSuccess); };
-
-template<> struct TStructOpsTypeTraits<FGameplayAbilityCastingTargetingLocationInfo> : public TStructOpsTypeTraitsBase2<FGameplayAbilityCastingTargetingLocationInfo> { enum { WithNetSerializer = true	// For now this is REQUIRED for FGameplayAbilityTargetDataHandle net serialization to work }; }; 
+    /** Amount of time the ability has been charged */ UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = Targeting) float ChargeTime;
+    /** The ID of the Ability that is performing targeting */ UPROPERTY() uint32 UniqueID;
+    /** Generic location data for source */ UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = Targeting) FGameplayAbilityTargetingLocationInfo SourceLocation;
+    /** Generic location data for target */ UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = Targeting) FGameplayAbilityTargetingLocationInfo TargetLocation;
+    virtual bool HasOrigin() const override { return true; }
+    virtual FTransform GetOrigin() const override { return SourceLocation.GetTargetingTransform(); }
+    virtual bool HasEndPoint() const override { return true; }
+    virtual FVector GetEndPoint() const override { return TargetLocation.GetTargetingTransform().GetLocation(); }
+    virtual FTransform GetEndPointTransform() const override { return TargetLocation.GetTargetingTransform(); }
+    virtual UScriptStruct* GetScriptStruct() const override { return FGameplayAbilityCastingTargetingLocationInfo::StaticStruct(); }
+    virtual FString ToString() const override { return TEXT("FGameplayAbilityCastingTargetingLocationInfo"); }
+    bool NetSerialize(FArchive& Ar, class UPackageMap* Map, bool& bOutSuccess); };
+    template<> struct TStructOpsTypeTraits<FGameplayAbilityCastingTargetingLocationInfo> : public TStructOpsTypeTraitsBase2<FGameplayAbilityCastingTargetingLocationInfo> { enum { WithNetSerializer = true	// For now this is REQUIRED for FGameplayAbilityTargetDataHandle net serialization to work }; };
+}
 ```
 
 In our .cpp we need to add an implementation for NetSerialize to include our new data (a float and an int):
@@ -785,9 +839,19 @@ bOutSuccess = true; return true; }
 Now we update our targeting confirmation to include new data:
 
 ```cpp
- FGameplayAbilityCastingTargetingLocationInfo *ReturnData = new FGameplayAbilityCastingTargetingLocationInfo(); ReturnData->ChargeTime = CastingCharacter->GetChargeTime(); // Get the wall strength ReturnData->UniqueID = OwningAbility->GetUniqueID(); // Ignore this FVector SourceLocation = CastingCharacter->GetCastingSourceLocation(); // Get where the character is aiming from FVector TargetLocation = CastingCharacter->GetCastingTargetLocation(); // Get where the character is aiming to ClampLocations(SourceLocation, TargetLocation); // Limit the maximum wall length
+FGameplayAbilityCastingTargetingLocationInfo *ReturnData = new FGameplayAbilityCastingTargetingLocationInfo(); ReturnData->ChargeTime = CastingCharacter->GetChargeTime(); // Get the wall strength
+// Get where the character is aiming from, 
+FVector SourceLocation = CastingCharacter->GetCastingSourceLocation();
+// Get where the character is aiming to
+FVector TargetLocation = CastingCharacter->GetCastingTargetLocation();
+// Limit the maximum wall length
+ClampLocations(SourceLocation, TargetLocation); 
 
-// Set Location Data ReturnData->SourceLocation.LocationType = EGameplayAbilityTargetingLocationType::LiteralTransform; ReturnData->SourceLocation.LiteralTransform = FTransform(SourceLocation); ReturnData->TargetLocation.LocationType = EGameplayAbilityTargetingLocationType::LiteralTransform; ReturnData->TargetLocation.LiteralTransform = FTransform((TargetLocation - SourceLocation).ToOrientationQuat(), TargetLocation);
+// Set Location Data
+ReturnData->SourceLocation.LocationType = EGameplayAbilityTargetingLocationType::LiteralTransform;
+ReturnData->SourceLocation.LiteralTransform = FTransform(SourceLocation);
+ReturnData->TargetLocation.LocationType = EGameplayAbilityTargetingLocationType::LiteralTransform;
+ReturnData->TargetLocation.LiteralTransform = FTransform((TargetLocation - SourceLocation).ToOrientationQuat(), TargetLocation);
 
 FGameplayAbilityTargetDataHandle Handle(ReturnData); TargetDataReadyDelegate.Broadcast(Handle); 
 ```
